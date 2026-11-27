@@ -1,11 +1,12 @@
-import { useState } from "react";
 import { RotateCw } from "lucide-react";
-import type { ComponentStatus, SystemHealth } from "../../types/dashboard";
+import type { ComponentStatus, SystemHealth, TimeRangeOption } from "../../types/dashboard";
 import { StatusDot, type StatusTone } from "../common/StatusDot";
 import { cn } from "../../lib/cn";
 
 interface DashboardHeaderControlsProps {
   health: SystemHealth;
+  timeRange: TimeRangeOption;
+  onTimeRangeChange: (value: TimeRangeOption) => void;
   loading: boolean;
   onRefresh: () => void;
 }
@@ -14,24 +15,36 @@ const STATUS_TONE: Record<ComponentStatus, StatusTone> = {
   OPERATIONAL: "operational",
   DEGRADED: "degraded",
   DOWN: "down",
+  UNKNOWN: "degraded",
 };
 
-const TIME_RANGES = ["Last hour", "Last 24 hours", "Last 7 days"] as const;
+const TIME_RANGES: { value: TimeRangeOption; label: string }[] = [
+  { value: "1h", label: "Last hour" },
+  { value: "24h", label: "Last 24 hours" },
+  { value: "7d", label: "Last 7 days" },
+  { value: "all", label: "All fetched" },
+];
 
-export function DashboardHeaderControls({ health, loading, onRefresh }: DashboardHeaderControlsProps) {
-  const [timeRange, setTimeRange] = useState<(typeof TIME_RANGES)[number]>("Last 24 hours");
-
+export function DashboardHeaderControls({
+  health,
+  timeRange,
+  onTimeRangeChange,
+  loading,
+  onRefresh,
+}: DashboardHeaderControlsProps) {
   return (
     <>
       <div className="flex items-center gap-4 rounded-lg border border-border bg-surface px-3 py-2">
-        <StatusDot tone={STATUS_TONE[health.gateway]} label="Gateway" pulse={health.gateway === "OPERATIONAL"} />
-        <span className="h-3 w-px bg-border" aria-hidden="true" />
-        <StatusDot tone={STATUS_TONE[health.redis]} label="Redis" pulse={health.redis === "OPERATIONAL"} />
+        <StatusDot
+          tone={STATUS_TONE[health.gateway]}
+          label={`Gateway (${health.actuatorStatus ?? health.gateway})`}
+          pulse={health.gateway === "OPERATIONAL"}
+        />
         <span className="h-3 w-px bg-border" aria-hidden="true" />
         <StatusDot
-          tone={STATUS_TONE[health.postgresql]}
-          label="PostgreSQL"
-          pulse={health.postgresql === "OPERATIONAL"}
+          tone={STATUS_TONE[health.securityEventsApi]}
+          label="Events API"
+          pulse={health.securityEventsApi === "OPERATIONAL"}
         />
       </div>
 
@@ -41,12 +54,12 @@ export function DashboardHeaderControls({ health, loading, onRefresh }: Dashboar
       <select
         id="dashboard-time-range"
         value={timeRange}
-        onChange={(event) => setTimeRange(event.target.value as (typeof TIME_RANGES)[number])}
+        onChange={(event) => onTimeRangeChange(event.target.value as TimeRangeOption)}
         className="rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-text-secondary outline-none transition-colors hover:border-border-strong focus:border-primary/50"
       >
         {TIME_RANGES.map((range) => (
-          <option key={range} value={range}>
-            {range}
+          <option key={range.value} value={range.value}>
+            {range.label}
           </option>
         ))}
       </select>

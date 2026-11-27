@@ -1,5 +1,5 @@
 import type { SecurityEvent } from "../../types/dashboard";
-import { formatTime } from "../../lib/formatters";
+import { formatDateTime } from "../../lib/formatters";
 import { EmptyState } from "../common/EmptyState";
 import { DecisionBadge } from "../security/DecisionBadge";
 import { RiskBadge } from "../security/RiskBadge";
@@ -10,7 +10,7 @@ interface RecentEventsTableProps {
   events: SecurityEvent[];
 }
 
-const COLUMNS = ["Time", "Client / IP", "Method", "Endpoint", "Threat", "Severity", "Risk", "Decision"];
+const COLUMNS = ["Time", "Client / IP", "Method", "Path", "Threat Signals", "Severity", "Risk Score", "Decision"];
 
 export function RecentEventsTable({ events }: RecentEventsTableProps) {
   if (events.length === 0) {
@@ -23,7 +23,7 @@ export function RecentEventsTable({ events }: RecentEventsTableProps) {
   }
 
   return (
-    <div className="max-h-[440px] overflow-y-auto rounded-lg border border-border">
+    <div className="max-h-[440px] overflow-auto rounded-lg border border-border">
       <table className="w-full border-collapse text-sm">
         <thead className="sticky top-0 z-10 bg-surface-raised">
           <tr>
@@ -45,7 +45,9 @@ export function RecentEventsTable({ events }: RecentEventsTableProps) {
               className="border-b border-border/60 transition-colors duration-150 last:border-b-0 hover:bg-surface-hover"
             >
               <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs text-text-secondary">
-                {formatTime(event.timestamp)}
+                <time dateTime={event.timestamp} title={event.timestamp}>
+                  {formatDateTime(event.timestamp)}
+                </time>
               </td>
               <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs text-text-primary">{event.clientIp}</td>
               <td className="whitespace-nowrap px-4 py-2.5">
@@ -53,11 +55,19 @@ export function RecentEventsTable({ events }: RecentEventsTableProps) {
                   {event.method}
                 </span>
               </td>
-              <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs text-text-secondary">
+              <td className="max-w-[200px] truncate whitespace-nowrap px-4 py-2.5 font-mono text-xs text-text-secondary" title={event.endpoint}>
                 {event.endpoint}
               </td>
-              <td className="whitespace-nowrap px-4 py-2.5">
-                <ThreatBadge threatType={event.threatType} />
+              <td className="px-4 py-2.5">
+                {event.detectedThreats.length === 0 ? (
+                  <ThreatBadge threatType={null} />
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {event.detectedThreats.map((threat) => (
+                      <ThreatBadge key={threat} threatType={threat} />
+                    ))}
+                  </div>
+                )}
               </td>
               <td className="whitespace-nowrap px-4 py-2.5">
                 <SeverityIndicator severity={event.severity} />

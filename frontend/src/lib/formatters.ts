@@ -32,8 +32,23 @@ export function formatCompactNumber(value: number): string {
   return compactNumberFormatter.format(value);
 }
 
+function clampUnitInterval(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1, value));
+}
+
+export function toRiskScore100(value: number): number {
+  return Math.round(clampUnitInterval(value) * 100);
+}
+
+/** Formats a backend normalized [0, 1] risk score for display on a 0–100 scale. */
 export function formatRiskScore(value: number): string {
-  return value.toFixed(2);
+  return `${toRiskScore100(value)}/100`;
+}
+
+/** Formats the raw backend normalized [0, 1] risk score to two decimal places. */
+export function formatRiskScoreDecimal(value: number): string {
+  return clampUnitInterval(value).toFixed(2);
 }
 
 export function formatPercentage(value: number, fractionDigits = 1): string {

@@ -1,18 +1,27 @@
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { TrafficPoint } from "../../types/dashboard";
-import { formatNumber } from "../../lib/formatters";
+import { formatDateTime, formatNumber } from "../../lib/formatters";
+import { EmptyState } from "../common/EmptyState";
 import { ChartTooltip } from "./ChartTooltip";
 
 interface TrafficChartProps {
   data: TrafficPoint[];
 }
 
-const hourTickFormatter = new Intl.DateTimeFormat("en-US", { hour: "2-digit", hour12: false });
+const timeTickFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
 
 const SERIES = [
-  { key: "allowed" as const, label: "Allowed", color: "#10b981" },
-  { key: "monitored" as const, label: "Monitored", color: "#f59e0b" },
-  { key: "blocked" as const, label: "Blocked", color: "#ef4444" },
+  { key: "allowed" as const, label: "Allow", color: "#10b981" },
+  { key: "monitored" as const, label: "Monitor", color: "#22d3ee" },
+  { key: "challenged" as const, label: "Challenge", color: "#f59e0b" },
+  { key: "throttled" as const, label: "Throttle", color: "#f97316" },
+  { key: "blocked" as const, label: "Block", color: "#ef4444" },
 ];
 
 function TrafficTooltip({
@@ -31,10 +40,19 @@ function TrafficTooltip({
     return { label: series.label, value: formatNumber(entry?.value ?? 0), color: series.color };
   });
 
-  return <ChartTooltip title={hourTickFormatter.format(new Date(label))} rows={rows} />;
+  return <ChartTooltip title={formatDateTime(label)} rows={rows} />;
 }
 
 export function TrafficChart({ data }: TrafficChartProps) {
+  if (data.length === 0) {
+    return (
+      <EmptyState
+        title="No timestamped events in range"
+        description="Traffic buckets appear here once persisted security events exist within the selected window."
+      />
+    );
+  }
+
   return (
     <ResponsiveContainer width="100%" height={280}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
@@ -49,7 +67,7 @@ export function TrafficChart({ data }: TrafficChartProps) {
         <CartesianGrid stroke="#1e2531" strokeDasharray="3 3" vertical={false} />
         <XAxis
           dataKey="timestamp"
-          tickFormatter={(value: string) => hourTickFormatter.format(new Date(value))}
+          tickFormatter={(value: string) => timeTickFormatter.format(new Date(value))}
           stroke="#667187"
           tick={{ fill: "#9aa5b8", fontSize: 11 }}
           tickLine={false}
@@ -57,12 +75,13 @@ export function TrafficChart({ data }: TrafficChartProps) {
           minTickGap={24}
         />
         <YAxis
+          allowDecimals={false}
           stroke="#667187"
           tick={{ fill: "#9aa5b8", fontSize: 11 }}
           tickLine={false}
           axisLine={false}
           tickFormatter={(value: number) => formatNumber(value)}
-          width={52}
+          width={48}
         />
         <Tooltip content={<TrafficTooltip />} cursor={{ stroke: "#2a3242", strokeWidth: 1 }} />
         <Legend

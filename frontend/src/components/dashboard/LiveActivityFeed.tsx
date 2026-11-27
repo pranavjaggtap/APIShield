@@ -1,5 +1,5 @@
-import type { SecurityEvent } from "../../types/dashboard";
-import { formatTime } from "../../lib/formatters";
+import type { DecisionOutcome, SecurityEvent } from "../../types/dashboard";
+import { formatDateTime, formatRiskScore } from "../../lib/formatters";
 import { cn } from "../../lib/cn";
 import { EmptyState } from "../common/EmptyState";
 import { DECISION_META, NO_THREAT_META, THREAT_META } from "../security/securityMeta";
@@ -8,17 +8,25 @@ interface LiveActivityFeedProps {
   events: SecurityEvent[];
 }
 
+const DECISION_DESCRIPTION: Record<DecisionOutcome, string> = {
+  ALLOW: "Decision: ALLOW (routed normally)",
+  MONITOR: "Decision: MONITOR (routed; flagged for review)",
+  CHALLENGE: "Decision: CHALLENGE (recorded; challenge not enforced yet)",
+  THROTTLE: "Decision: THROTTLE (recorded; throttling not enforced yet)",
+  BLOCK: "Decision: BLOCK (stopped with HTTP 403)",
+};
+
 function describeEvent(event: SecurityEvent): string {
-  if (!event.threatType) {
-    return "Request evaluated - no threat detected";
+  if (event.detectedThreats.length === 0) {
+    return "Request evaluated — no threat signal detected";
   }
-  const label = THREAT_META[event.threatType].label;
-  return `${label} detected`;
+  const labels = event.detectedThreats.map((threat) => THREAT_META[threat].label);
+  return `${labels.join(" + ")} detected`;
 }
 
 export function LiveActivityFeed({ events }: LiveActivityFeedProps) {
   if (events.length === 0) {
-    return <EmptyState title="No recent activity" description="Live security events will stream in here." />;
+    return <EmptyState title="No recent activity" description="Evaluated security events will appear here." />;
   }
 
   return (
@@ -45,11 +53,15 @@ export function LiveActivityFeed({ events }: LiveActivityFeedProps) {
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="truncate text-sm font-medium text-text-primary">{describeEvent(event)}</p>
-                <span className="shrink-0 font-mono text-[11px] text-text-muted">{formatTime(event.timestamp)}</span>
+                <span className="shrink-0 font-mono text-[11px] text-text-muted">
+                  {formatDateTime(event.timestamp)}
+                </span>
               </div>
-              <p className="mt-0.5 truncate font-mono text-xs text-text-muted">{event.endpoint}</p>
+              <p className="mt-0.5 truncate font-mono text-xs text-text-muted">
+                {event.method} {event.endpoint} · Risk {formatRiskScore(event.riskScore)}
+              </p>
               <p className="mt-1 text-xs font-medium" style={{ color: decisionMeta.chartColor }}>
-                Request {event.decision === "ALLOW" ? "allowed" : event.decision === "MONITOR" ? "flagged for monitoring" : "blocked"}
+                {DECISION_DESCRIPTION[event.decision]}
               </p>
             </div>
           </div>

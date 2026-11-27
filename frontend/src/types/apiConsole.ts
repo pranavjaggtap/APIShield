@@ -49,8 +49,8 @@ export interface RequestHistoryEntry {
 // These mirror the backend response DTOs exactly - see SecurityEventResponse,
 // ThreatSignalResponse and SecurityEventPageResponse in the APIShield backend.
 
-/** Decision values the backend accepts for the `decision` list filter. */
-export type SecurityEventDecision = "ALLOW" | "BLOCK";
+/** Decision values the backend accepts for the `decision` list filter (Decision.Outcome). */
+export type SecurityEventDecision = "ALLOW" | "MONITOR" | "CHALLENGE" | "THROTTLE" | "BLOCK";
 
 /** One detector's verdict for the request - clean detectors are included, with detected=false. */
 export interface SecurityEventThreatSignal {

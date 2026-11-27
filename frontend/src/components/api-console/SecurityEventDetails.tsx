@@ -2,11 +2,17 @@ import type { ReactNode } from "react";
 import { AlertTriangle, ShieldQuestion, X } from "lucide-react";
 import type { SecurityEventRecord, SecurityEventThreatSignal } from "../../types/apiConsole";
 import { useSecurityEvent } from "../../hooks/useSecurityEvents";
-import { formatDateTime, formatRiskScore } from "../../lib/formatters";
+import { formatDateTime, formatRiskScore, formatRiskScoreDecimal } from "../../lib/formatters";
 import { cn } from "../../lib/cn";
 import { Badge, type BadgeColor } from "../common/Badge";
 import { RiskBadge } from "../security/RiskBadge";
-import { THREAT_META, riskBadgeColor, threatTypeForDetector } from "../security/securityMeta";
+import {
+  DECISION_META,
+  THREAT_META,
+  isKnownDecision,
+  riskBadgeColor,
+  threatTypeForDetector,
+} from "../security/securityMeta";
 import { EventDecisionBadge } from "./EventDecisionBadge";
 
 interface SecurityEventDetailsProps {
@@ -64,7 +70,7 @@ function SignalRow({ signal }: { signal: SecurityEventThreatSignal }) {
           {meta && <span className="truncate font-mono text-[10px] text-text-muted">{signal.detector}</span>}
         </div>
         <Badge color={signal.detected ? "danger" : "neutral"} className="shrink-0">
-          {signal.detected ? "Detected" : "Clean"}
+          {signal.detected ? "Detected" : "Not detected"}
         </Badge>
       </div>
 
@@ -75,7 +81,7 @@ function SignalRow({ signal }: { signal: SecurityEventThreatSignal }) {
             style={{ width: `${severityPercent}%` }}
           />
         </div>
-        <span className="w-10 text-right font-mono text-[11px] text-text-secondary" aria-label="Severity">
+        <span className="w-16 text-right font-mono text-[11px] text-text-secondary" aria-label="Severity">
           {formatRiskScore(signal.severity)}
         </span>
       </div>
@@ -90,6 +96,7 @@ export function SecurityEventDetails({ summary, accessToken, onClose }: Security
   const event = fetched ?? summary;
   const signals = orderSignals(event.threatSignals);
   const detectedCount = signals.filter((signal) => signal.detected).length;
+  const decisionMeta = isKnownDecision(event.decision) ? DECISION_META[event.decision] : null;
 
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface-raised/40 p-4">
@@ -102,7 +109,11 @@ export function SecurityEventDetails({ summary, accessToken, onClose }: Security
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {loading && (
-            <span className="h-3 w-3 animate-spin rounded-full border-2 border-border-strong border-t-primary" role="status" aria-label="Refreshing event" />
+            <span
+              className="h-3 w-3 animate-spin rounded-full border-2 border-border-strong border-t-primary"
+              role="status"
+              aria-label="Refreshing event"
+            />
           )}
           <button
             type="button"
@@ -126,9 +137,12 @@ export function SecurityEventDetails({ summary, accessToken, onClose }: Security
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <EventDecisionBadge decision={event.decision} />
-        <span className="text-xs text-text-secondary">{event.decisionReason}</span>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <EventDecisionBadge decision={event.decision} />
+          <span className="text-xs text-text-secondary">{event.decisionReason}</span>
+        </div>
+        {decisionMeta && <p className="text-[11px] text-text-muted">{decisionMeta.enforcementNote}</p>}
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -145,17 +159,23 @@ export function SecurityEventDetails({ summary, accessToken, onClose }: Security
         </div>
         <Field label="User">{event.userId ?? <span className="text-text-muted">Not authenticated</span>}</Field>
         <Field label="Route">{event.routeId ?? <span className="text-text-muted">None</span>}</Field>
-        <Field label="Risk score" mono={false}>
-          <RiskBadge riskScore={event.riskScore} />
+        <Field label="Contextual risk score" mono={false}>
+          <div className="flex items-center gap-2">
+            <RiskBadge riskScore={event.riskScore} />
+            <span className="font-mono text-[11px] text-text-muted">({formatRiskScoreDecimal(event.riskScore)})</span>
+          </div>
         </Field>
-        <Field label="Threat score" mono={false}>
-          <RiskBadge riskScore={event.threatScore} />
+        <Field label="Detector threat score" mono={false}>
+          <div className="flex items-center gap-2">
+            <RiskBadge riskScore={event.threatScore} />
+            <span className="font-mono text-[11px] text-text-muted">({formatRiskScoreDecimal(event.threatScore)})</span>
+          </div>
         </Field>
       </dl>
 
       <div>
         <p className="mb-2 text-xs font-medium text-text-secondary">
-          Threat signals{" "}
+          Security detector signals{" "}
           <span className="text-text-muted">
             ({detectedCount} detected of {signals.length})
           </span>

@@ -1,81 +1,84 @@
 import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "../context/useAuth";
+import { isUnauthorizedDashboardError, type DashboardSnapshot } from "../services/apiDashboardService";
 import { getDashboardService } from "../services/dashboardService";
-import type {
-  DashboardSummary,
-  DecisionStatistic,
-  RiskPoint,
-  SecurityEvent,
-  SystemHealth,
-  ThreatStatistic,
-  TrafficPoint,
-} from "../types/dashboard";
-
-interface DashboardData {
-  summary: DashboardSummary;
-  threats: ThreatStatistic[];
-  events: SecurityEvent[];
-  traffic: TrafficPoint[];
-  risk: RiskPoint[];
-  health: SystemHealth;
-  decisions: DecisionStatistic[];
-}
+import type { TimeRangeOption } from "../types/dashboard";
 
 interface UseDashboardDataResult {
-  data: DashboardData | null;
+  data: DashboardSnapshot | null;
   loading: boolean;
   error: string | null;
+  unauthorized: boolean;
+  requiresAuth: boolean;
   refresh: () => void;
 }
 
 /**
- * Fetches every slice of dashboard data the current page needs via the
- * DashboardService abstraction (mock today, a real backend later - this hook
- * does not know or care which). Pages/components only ever see this hook's
- * output, never the service directly.
+ * Loads real security telemetry from APIShield's /api/security/events and /actuator/health
+ * using the shared in-memory JWT from AuthContext. Never fabricates data when unauthenticated.
  */
-export function useDashboardData(): UseDashboardDataResult {
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+export function useDashboardData(timeRange: TimeRangeOption): UseDashboardDataResult {
+  const { accessToken, markTokenRejected } = useAuth();
+  const [state, setState] = useState<{
+    key: string;
+    data: DashboardSnapshot | null;
+    error: string | null;
+    unauthorized: boolean;
+  } | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
 
   const refresh = useCallback(() => {
     setRefreshToken((token) => token + 1);
   }, []);
 
+  const requestKey = accessToken ? `${accessToken}:${timeRange}:${refreshToken}` : null;
+
   useEffect(() => {
-    let cancelled = false;
+    if (!accessToken || !requestKey) return;
+
+    const controller = new AbortController();
     const service = getDashboardService();
 
-    setLoading(true);
-    setError(null);
-
-    Promise.all([
-      service.getSummary(),
-      service.getThreats(),
-      service.getEvents(),
-      service.getTraffic(),
-      service.getRisk(),
-      service.getHealth(),
-      service.getDecisions(),
-    ])
-      .then(([summary, threats, events, traffic, risk, health, decisions]) => {
-        if (cancelled) return;
-        setData({ summary, threats, events, traffic, risk, health, decisions });
+    service
+      .getSnapshot(accessToken, timeRange, controller.signal)
+      .then((snapshot) => {
+        setState({ key: requestKey, data: snapshot, error: null, unauthorized: false });
       })
       .catch((err: unknown) => {
-        if (cancelled) return;
-        setError(err instanceof Error ? err.message : "Failed to load dashboard data");
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setLoading(false);
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        const unauthorized = isUnauthorizedDashboardError(err);
+        if (unauthorized) {
+          markTokenRejected();
+        }
+        setState({
+          key: requestKey,
+          data: null,
+          error: err instanceof Error ? err.message : "Failed to load dashboard telemetry",
+          unauthorized,
+        });
       });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshToken]);
+    return () => controller.abort();
+  }, [accessToken, timeRange, requestKey, markTokenRejected]);
 
-  return { data, loading, error, refresh };
+  if (!accessToken) {
+    return {
+      data: null,
+      loading: false,
+      error: null,
+      unauthorized: false,
+      requiresAuth: true,
+      refresh,
+    };
+  }
+
+  const isCurrent = state?.key === requestKey;
+  return {
+    data: isCurrent ? state.data : null,
+    loading: !isCurrent,
+    error: isCurrent ? state.error : null,
+    unauthorized: isCurrent ? state.unauthorized : false,
+    requiresAuth: false,
+    refresh,
+  };
 }

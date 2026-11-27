@@ -27,12 +27,14 @@ interface BadgeProps {
   children: ReactNode;
   icon?: ReactNode;
   className?: string;
+  title?: string;
 }
 
 /** The single badge primitive every threat/decision/severity badge is built from. */
-export function Badge({ color, children, icon, className }: BadgeProps) {
+export function Badge({ color, children, icon, className, title }: BadgeProps) {
   return (
     <span
+      title={title}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium",
         COLOR_STYLES[color],

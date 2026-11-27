@@ -1,8 +1,10 @@
 import type { KeyboardEvent } from "react";
 import type { SecurityEventRecord } from "../../types/apiConsole";
-import { formatDateTime } from "../../lib/formatters";
+import { formatDateTime, formatRiskScore } from "../../lib/formatters";
 import { cn } from "../../lib/cn";
 import { RiskBadge } from "../security/RiskBadge";
+import { ThreatBadge } from "../security/ThreatBadge";
+import { threatTypeForDetector } from "../security/securityMeta";
 import { EventDecisionBadge } from "./EventDecisionBadge";
 
 interface SecurityEventsTableProps {
@@ -11,7 +13,7 @@ interface SecurityEventsTableProps {
   onSelect: (event: SecurityEventRecord) => void;
 }
 
-const COLUMNS = ["Time", "Request ID", "Method", "Path", "Client IP", "User", "Decision", "Risk Score", "Threat Score"];
+const COLUMNS = ["Event ID", "Time", "Method", "Path", "Client IP", "Threat Signals", "Risk Score", "Decision"];
 
 /** Rows are selectable (click, Enter or Space) to open the event's details. */
 export function SecurityEventsTable({ events, selectedId, onSelect }: SecurityEventsTableProps) {
@@ -41,6 +43,10 @@ export function SecurityEventsTable({ events, selectedId, onSelect }: SecurityEv
         <tbody>
           {events.map((record) => {
             const isSelected = record.id === selectedId;
+            const detected = record.threatSignals
+              .filter((signal) => signal.detected)
+              .sort((a, b) => b.severity - a.severity);
+
             return (
               <tr
                 key={record.id}
@@ -53,13 +59,13 @@ export function SecurityEventsTable({ events, selectedId, onSelect }: SecurityEv
                   isSelected ? "bg-primary/10 hover:bg-primary/15" : "hover:bg-surface-hover",
                 )}
               >
+                <td className="max-w-[110px] truncate whitespace-nowrap px-3 py-2.5 font-mono text-xs text-text-muted" title={record.id}>
+                  {record.id}
+                </td>
                 <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs text-text-secondary">
                   <time dateTime={record.timestamp} title={record.timestamp}>
                     {formatDateTime(record.timestamp)}
                   </time>
-                </td>
-                <td className="max-w-[120px] truncate whitespace-nowrap px-3 py-2.5 font-mono text-xs text-text-muted" title={record.requestId}>
-                  {record.requestId}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5">
                   <span className="rounded border border-border-strong bg-surface-raised px-1.5 py-0.5 font-mono text-[11px] font-medium text-text-secondary">
@@ -72,21 +78,38 @@ export function SecurityEventsTable({ events, selectedId, onSelect }: SecurityEv
                 <td className="max-w-[140px] truncate whitespace-nowrap px-3 py-2.5 font-mono text-xs text-text-secondary" title={record.clientIp}>
                   {record.clientIp}
                 </td>
-                <td className="max-w-[140px] truncate whitespace-nowrap px-3 py-2.5 font-mono text-xs" title={record.userId ?? undefined}>
-                  {record.userId ? (
-                    <span className="text-text-primary">{record.userId}</span>
+                <td className="px-3 py-2.5">
+                  {detected.length === 0 ? (
+                    <ThreatBadge threatType={null} />
                   ) : (
-                    <span className="text-text-muted">—</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {detected.map((signal) => {
+                        const threatType = threatTypeForDetector(signal.detector);
+                        return (
+                          <span
+                            key={signal.detector}
+                            className="inline-flex items-center gap-1 rounded border border-danger/25 bg-danger/5 px-1.5 py-0.5"
+                            title={`${signal.detector}: ${signal.description}`}
+                          >
+                            {threatType ? (
+                              <ThreatBadge threatType={threatType} />
+                            ) : (
+                              <span className="font-mono text-xs text-danger">{signal.detector}</span>
+                            )}
+                            <span className="font-mono text-[10px] text-danger">
+                              {formatRiskScore(signal.severity)}
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </div>
                   )}
-                </td>
-                <td className="whitespace-nowrap px-3 py-2.5">
-                  <EventDecisionBadge decision={record.decision} />
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5">
                   <RiskBadge riskScore={record.riskScore} />
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5">
-                  <RiskBadge riskScore={record.threatScore} />
+                  <EventDecisionBadge decision={record.decision} />
                 </td>
               </tr>
             );

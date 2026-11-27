@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KeyRound, RotateCw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { useAuth } from "../../context/useAuth";
 import type { SecurityEventDecision, SecurityEventRecord } from "../../types/apiConsole";
 import { useSecurityEventList } from "../../hooks/useSecurityEvents";
 import { cn } from "../../lib/cn";
@@ -18,16 +19,16 @@ const DEFAULT_PAGE_SIZE = 20;
 interface SecurityEventsPanelProps {
   /** Incremented by the parent to re-fetch the current page (e.g. after a console request). */
   refreshKey: number;
-  /** Notified when the token is applied or cleared, so the parent can reuse it (e.g. the API Console). */
-  onAccessTokenChange?: (token: string | null) => void;
+  /** Optional callback notified whenever a page of events loads. */
+  onEventsLoaded?: (events: SecurityEventRecord[]) => void;
 }
 
 /**
  * The persisted results of APIShield's security pipeline, read from GET /api/security/events and
  * GET /api/security/events/{id}. Every row comes from the backend - nothing here is generated.
  */
-export function SecurityEventsPanel({ refreshKey, onAccessTokenChange }: SecurityEventsPanelProps) {
-  const [accessToken, setAccessToken] = useState<string | null>(null);
+export function SecurityEventsPanel({ refreshKey, onEventsLoaded }: SecurityEventsPanelProps) {
+  const { accessToken, tokenRejected, setAccessToken, clearAccessToken, markTokenRejected } = useAuth();
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(DEFAULT_PAGE_SIZE);
   const [decision, setDecision] = useState<SecurityEventDecision | null>(null);
@@ -37,16 +38,26 @@ export function SecurityEventsPanel({ refreshKey, onAccessTokenChange }: Securit
   const list = useSecurityEventList(page, size, decision, refreshKey + manualRefresh, accessToken);
   const data = list.page;
 
+  useEffect(() => {
+    if (list.error?.kind === "UNAUTHORIZED") {
+      markTokenRejected();
+    }
+  }, [list.error, markTokenRejected]);
+
+  useEffect(() => {
+    if (data?.content) {
+      onEventsLoaded?.(data.content);
+    }
+  }, [data, onEventsLoaded]);
+
   function applyToken(token: string) {
     setAccessToken(token);
     setSelected(null);
-    onAccessTokenChange?.(token);
   }
 
   function clearToken() {
-    setAccessToken(null);
+    clearAccessToken();
     setSelected(null);
-    onAccessTokenChange?.(null);
   }
 
   function changeDecision(next: SecurityEventDecision | null) {
@@ -97,7 +108,11 @@ export function SecurityEventsPanel({ refreshKey, onAccessTokenChange }: Securit
       if (page > 0) {
         return (
           <div className="flex flex-col items-center gap-3">
-            <EmptyState title="No events on this page" description="Events may have been removed since this page was loaded." className="pb-0" />
+            <EmptyState
+              title="No events on this page"
+              description="Events may have been removed since this page was loaded."
+              className="pb-0"
+            />
             <button
               type="button"
               onClick={() => setPage(0)}
@@ -111,11 +126,11 @@ export function SecurityEventsPanel({ refreshKey, onAccessTokenChange }: Securit
       return (
         <EmptyState
           icon={ShieldCheck}
-          title={decision ? `No ${decision === "BLOCK" ? "blocked" : "allowed"} events` : "No security events recorded yet"}
+          title={decision ? `No ${decision} events` : "No security events recorded yet"}
           description={
             decision
-              ? "No persisted event has this decision."
-              : "Send an authenticated request through the gateway above - APIShield records an event for every request its security pipeline evaluates."
+              ? `No persisted event has the ${decision} decision.`
+              : "Send an authenticated request through the gateway - APIShield records an event for every request its security pipeline evaluates."
           }
         />
       );
@@ -124,7 +139,13 @@ export function SecurityEventsPanel({ refreshKey, onAccessTokenChange }: Securit
     return (
       <div className="flex flex-col gap-3">
         <div className={cn("grid grid-cols-1 gap-4", selected && "min-[1800px]:grid-cols-3")}>
-          <div className={cn("min-w-0 transition-opacity", selected && "min-[1800px]:col-span-2", list.loading && "opacity-60")}>
+          <div
+            className={cn(
+              "min-w-0 transition-opacity",
+              selected && "min-[1800px]:col-span-2",
+              list.loading && "opacity-60",
+            )}
+          >
             <SecurityEventsTable events={data.content} selectedId={selected?.id ?? null} onSelect={setSelected} />
           </div>
           {selected && (
@@ -174,7 +195,7 @@ export function SecurityEventsPanel({ refreshKey, onAccessTokenChange }: Securit
       <div className="flex flex-col gap-5">
         <AccessTokenInput
           activeToken={accessToken}
-          tokenRejected={list.error?.kind === "UNAUTHORIZED"}
+          tokenRejected={tokenRejected || list.error?.kind === "UNAUTHORIZED"}
           onApply={applyToken}
           onClear={clearToken}
         />

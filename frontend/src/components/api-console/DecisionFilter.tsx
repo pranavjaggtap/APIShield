@@ -1,11 +1,14 @@
 import type { SecurityEventDecision } from "../../types/apiConsole";
 import { cn } from "../../lib/cn";
 
-/** The values APIShield's `decision` filter accepts (Decision.Outcome on the backend). */
+/** All five Decision.Outcome values supported by SecurityEventController's `decision` filter. */
 const OPTIONS: { value: SecurityEventDecision | null; label: string; activeClass: string }[] = [
   { value: null, label: "All", activeClass: "bg-primary/15 text-primary border-primary/30" },
-  { value: "ALLOW", label: "Allowed", activeClass: "bg-success/15 text-success border-success/30" },
-  { value: "BLOCK", label: "Blocked", activeClass: "bg-danger/15 text-danger border-danger/30" },
+  { value: "ALLOW", label: "Allow", activeClass: "bg-success/15 text-success border-success/30" },
+  { value: "MONITOR", label: "Monitor", activeClass: "bg-secondary/15 text-secondary border-secondary/30" },
+  { value: "CHALLENGE", label: "Challenge", activeClass: "bg-warning/15 text-warning border-warning/30" },
+  { value: "THROTTLE", label: "Throttle", activeClass: "bg-orange/15 text-orange border-orange/30" },
+  { value: "BLOCK", label: "Block", activeClass: "bg-danger/15 text-danger border-danger/30" },
 ];
 
 interface DecisionFilterProps {
@@ -16,7 +19,11 @@ interface DecisionFilterProps {
 
 export function DecisionFilter({ value, onChange, disabled }: DecisionFilterProps) {
   return (
-    <div className="flex gap-1 rounded-lg border border-border bg-surface-raised p-1" role="radiogroup" aria-label="Filter by decision">
+    <div
+      className="flex flex-wrap gap-1 rounded-lg border border-border bg-surface-raised p-1"
+      role="radiogroup"
+      aria-label="Filter by decision"
+    >
       {OPTIONS.map((option) => {
         const isActive = value === option.value;
         return (

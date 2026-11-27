@@ -12,31 +12,89 @@ import type { DecisionOutcome, Severity, ThreatType } from "../../types/dashboar
 
 interface ThreatMeta {
   label: string;
+  detector: string;
   icon: LucideIcon;
   /** Literal hex, not a Tailwind class - Recharts SVG fill props need a real color value. */
   chartColor: string;
 }
 
 export const THREAT_META: Record<ThreatType, ThreatMeta> = {
-  SQL_INJECTION: { label: "SQL Injection", icon: Database, chartColor: "#3b82f6" },
-  XSS: { label: "XSS", icon: SquareCode, chartColor: "#8b5cf6" },
-  REPLAY_ATTACK: { label: "Replay Attack", icon: Repeat, chartColor: "#22d3ee" },
-  FREQUENCY_ABUSE: { label: "Frequency Abuse", icon: Gauge, chartColor: "#f97316" },
-  BOT_AUTOMATION: { label: "Bot Automation", icon: Bot, chartColor: "#f59e0b" },
+  SQL_INJECTION: { label: "SQL Injection", detector: "sql-injection", icon: Database, chartColor: "#3b82f6" },
+  XSS: { label: "XSS", detector: "xss", icon: SquareCode, chartColor: "#8b5cf6" },
+  REPLAY_ATTACK: { label: "Replay Attack", detector: "replay-attack", icon: Repeat, chartColor: "#22d3ee" },
+  FREQUENCY_ABUSE: { label: "Frequency Abuse", detector: "frequency-abuse", icon: Gauge, chartColor: "#f97316" },
+  BOT_AUTOMATION: { label: "Bot Automation", detector: "bot-automation", icon: Bot, chartColor: "#f59e0b" },
 };
 
-export const NO_THREAT_META: ThreatMeta = { label: "None", icon: ShieldQuestion, chartColor: "#334155" };
+export const ALL_THREAT_TYPES: ThreatType[] = [
+  "SQL_INJECTION",
+  "XSS",
+  "BOT_AUTOMATION",
+  "FREQUENCY_ABUSE",
+  "REPLAY_ATTACK",
+];
+
+export const NO_THREAT_META: ThreatMeta = {
+  label: "None",
+  detector: "none",
+  icon: ShieldQuestion,
+  chartColor: "#334155",
+};
+
+/** Exact normalized [0, 1] thresholds from com.apishield.decision.DefaultDecisionEngine. */
+export const DECISION_THRESHOLDS = {
+  MONITOR: 0.25,
+  CHALLENGE: 0.5,
+  THROTTLE: 0.65,
+  BLOCK: 0.8,
+} as const;
+
+export const DECISION_ORDER: DecisionOutcome[] = ["ALLOW", "MONITOR", "CHALLENGE", "THROTTLE", "BLOCK"];
 
 interface DecisionMeta {
   label: string;
   color: BadgeColor;
   chartColor: string;
+  thresholdLabel: string;
+  enforcementNote: string;
 }
 
 export const DECISION_META: Record<DecisionOutcome, DecisionMeta> = {
-  ALLOW: { label: "ALLOW", color: "success", chartColor: "#10b981" },
-  MONITOR: { label: "MONITOR", color: "warning", chartColor: "#f59e0b" },
-  BLOCK: { label: "BLOCK", color: "danger", chartColor: "#ef4444" },
+  ALLOW: {
+    label: "ALLOW",
+    color: "success",
+    chartColor: "#10b981",
+    thresholdLabel: "< 25/100",
+    enforcementNote: "Routed normally",
+  },
+  MONITOR: {
+    label: "MONITOR",
+    color: "secondary",
+    chartColor: "#22d3ee",
+    thresholdLabel: "25–49/100",
+    enforcementNote: "Routed normally; recorded for review",
+  },
+  CHALLENGE: {
+    label: "CHALLENGE",
+    color: "warning",
+    chartColor: "#f59e0b",
+    thresholdLabel: "50–64/100",
+    enforcementNote: "Recorded by decision engine (gateway challenge not yet enforced)",
+  },
+  THROTTLE: {
+    label: "THROTTLE",
+    color: "orange",
+    chartColor: "#f97316",
+    thresholdLabel: "65–79/100",
+    enforcementNote: "Recorded by decision engine (gateway throttling not yet enforced)",
+  },
+  BLOCK: {
+    label: "BLOCK",
+    color: "danger",
+    chartColor: "#ef4444",
+    thresholdLabel: ">= 80/100",
+    enforcementNote: "Stopped by gateway with HTTP 403",
+  },
 };
 
 interface SeverityMeta {
@@ -73,9 +131,18 @@ export function isKnownDecision(decision: string): decision is DecisionOutcome {
   return Object.hasOwn(DECISION_META, decision);
 }
 
+/** Uses the exact DefaultDecisionEngine normalized [0, 1] bands. */
 export function riskBadgeColor(riskScore: number): BadgeColor {
-  if (riskScore >= 0.8) return "critical";
-  if (riskScore >= 0.5) return "danger";
-  if (riskScore >= 0.3) return "warning";
+  if (riskScore >= DECISION_THRESHOLDS.BLOCK) return "danger";
+  if (riskScore >= DECISION_THRESHOLDS.THROTTLE) return "orange";
+  if (riskScore >= DECISION_THRESHOLDS.CHALLENGE) return "warning";
+  if (riskScore >= DECISION_THRESHOLDS.MONITOR) return "secondary";
   return "success";
+}
+
+export function severityForScore(score: number): Severity {
+  if (score >= DECISION_THRESHOLDS.BLOCK) return "CRITICAL";
+  if (score >= DECISION_THRESHOLDS.THROTTLE) return "HIGH";
+  if (score >= DECISION_THRESHOLDS.MONITOR) return "MEDIUM";
+  return "LOW";
 }

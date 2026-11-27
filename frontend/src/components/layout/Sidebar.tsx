@@ -8,8 +8,10 @@ import {
   ShieldCheck,
   Terminal,
   UserCog,
+  X,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
+import { useAuth } from "../../context/useAuth";
 import { cn } from "../../lib/cn";
 
 const NAV_ITEMS = [
@@ -23,6 +25,20 @@ const NAV_ITEMS = [
 ];
 
 export function Sidebar() {
+  const { accessToken, tokenRejected, clearAccessToken } = useAuth();
+
+  const authLabel = tokenRejected
+    ? "Bearer JWT rejected (401)"
+    : accessToken
+      ? "Bearer JWT active (in memory)"
+      : "Bearer JWT not set";
+
+  const authDotClass = tokenRejected
+    ? "bg-danger"
+    : accessToken
+      ? "bg-success"
+      : "bg-warning";
+
   return (
     <aside className="flex h-screen w-64 shrink-0 flex-col border-r border-border bg-surface">
       <div className="flex items-center gap-2.5 border-b border-border px-5 py-5">
@@ -59,20 +75,37 @@ export function Sidebar() {
       <div className="border-t border-border px-3 py-4">
         <div className="mb-3 flex items-center gap-2 rounded-lg border border-border bg-surface-raised px-3 py-2">
           <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success/50" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-success" />
+            {accessToken && !tokenRejected && (
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success/50" />
+            )}
+            <span className={cn("relative inline-flex h-1.5 w-1.5 rounded-full", authDotClass)} />
           </span>
-          <span className="text-xs font-medium text-text-secondary">Local Demo Environment</span>
+          <span className="text-xs font-medium text-text-secondary">APIShield Gateway</span>
         </div>
 
-        <div className="flex items-center gap-2.5 rounded-lg px-3 py-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-raised">
-            <UserCog className="h-4 w-4 text-text-muted" strokeWidth={1.75} />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-xs font-medium text-text-primary">Security Admin</p>
-            <p className="truncate text-[11px] text-text-muted">No authentication configured</p>
+        <div className="flex items-center justify-between gap-2 rounded-lg px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-raised">
+              <UserCog className="h-4 w-4 text-text-muted" strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium text-text-primary">Security Operator</p>
+              <p className="truncate text-[11px] text-text-muted" title={authLabel}>
+                {authLabel}
+              </p>
+            </div>
           </div>
+          {accessToken && (
+            <button
+              type="button"
+              onClick={clearAccessToken}
+              aria-label="Clear JWT"
+              title="Clear active JWT"
+              className="shrink-0 rounded p-1 text-text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
     </aside>
