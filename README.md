@@ -1,248 +1,210 @@
-# APIShield
+# APIShield — Intelligent Secure API Gateway
 
-**An Intelligent Secure API Gateway for Threat Detection and Secure Microservice Communication**
+APIShield is an intelligent security gateway designed to monitor incoming API requests, detect suspicious activity, calculate contextual risk scores, and make security decisions before requests reach the downstream service.
 
----
+The system combines multiple security detectors with a risk-scoring engine to provide a consolidated evaluation of API traffic.
 
-## 1. Project Overview
+## Key Features
 
-APIShield is intended to become a reusable, intelligent security gateway for microservice-based applications. In its target form, APIShield will sit between clients and a set of backend microservices, inspecting, authenticating, and validating every incoming request before it is allowed to reach a downstream service — combining traditional API gateway routing with an active threat-detection and risk-scoring layer.
+- **JWT Authentication** — Validates authenticated requests using JSON Web Tokens.
+- **Multi-Signal Detection** — Evaluates requests using five security detectors.
+- **Contextual Risk Scoring** — Combines detected threat signals into an overall risk score.
+- **Security Decision Engine** — Classifies requests into five decision levels.
+- **Security Event Persistence** — Stores security evaluations for monitoring and analysis.
+- **Dashboard** — Displays security events, risk scores, decisions, and detector results.
+- **Quick Security Tests** — Provides test scenarios for evaluating gateway behavior.
+- **Docker Support** — Supports running the application using Docker Compose.
 
-This repository currently contains the **foundation** of that system: a working reactive API gateway built on Spring Cloud Gateway, plus a minimal downstream microservice used to demonstrate and verify routing behavior end to end.
+## Security Detectors
 
----
+APIShield currently evaluates requests using the following detectors:
 
-## 2. Current Implementation — Phase 1
+| Detector | Purpose |
+|---|---|
+| SQL Injection | Detects suspicious SQL injection patterns |
+| Cross-Site Scripting (XSS) | Detects potentially malicious script-related input |
+| Bot Automation | Identifies suspicious automation-related request characteristics |
+| Frequency Abuse | Detects excessive request activity |
+| Replay Attack | Detects suspicious repeated request patterns |
 
-**Phase 1 implements only the gateway foundation and request routing.** No authentication, security, or threat-detection logic has been implemented yet.
+All five detectors are evaluated as part of the security pipeline. Their individual results are combined into a consolidated security evaluation.
 
-Technology stack used in Phase 1:
+## System Architecture
 
-- **Java 21**
-- **Spring Boot 4.1.1**
-- **Spring WebFlux** — reactive, non-blocking web stack (replaces the default Spring MVC/servlet stack)
-- **Spring Cloud Gateway Server WebFlux** (`spring-cloud-starter-gateway-server-webflux`, via the Spring Cloud `2025.1.2` release train) — the routing/gateway engine
-- **Reactor Netty** — the embedded reactive HTTP server
-- **Maven** — build and dependency management
-
----
-
-## 3. Current Architecture
-
-```
-                Client
-                  |
-                  v
-        APIShield Gateway :8080
-                  |
-                  v
-        Spring Cloud Gateway
-        (route matching + path rewrite)
-                  |
-                  v
-          User Service :8081
-```
-
----
-
-## 4. Request Flow
-
-A request for `GET /api/users/1` flows through the system as follows:
-
-1. Client sends `GET /api/users/1` to **APIShield** on port `8080`.
-2. Spring Cloud Gateway evaluates its configured routes and matches the request against the `Path=/api/users/**` predicate.
-3. The `RewritePath` filter rewrites the path from `/api/users/1` to `/users/1`.
-4. The rewritten request is forwarded to the **User Service** on port `8081`.
-5. The User Service returns a JSON response, which is passed back through APIShield to the original client unchanged.
-
----
-
-## 5. Current Services
-
-### APIShield Gateway
-The main project in this repository. A Spring Boot 4.1.1 application built on Spring WebFlux and Spring Cloud Gateway Server WebFlux. It currently has one responsibility: match incoming requests against configured routes and forward them to the correct downstream service. It runs on port `8080`.
-
-### User Service
-A separate, minimal Spring Boot application used purely as a **downstream demonstration service** to prove that gateway routing works correctly. It is not part of APIShield's core codebase — it represents "some microservice" that a real deployment would route traffic to. It exposes a single endpoint, `GET /users/{id}`, and runs on port `8081`.
-
----
-
-## 6. Project Structure
-
-```
-APIShield/                                  # Gateway project (this repository)
-├── pom.xml                                 # Maven config: Spring Boot 4.1.1, WebFlux, Gateway, Spring Cloud BOM
-├── mvnw, mvnw.cmd                          # Maven wrapper
-├── HELP.md                                 # Spring Initializr default reference doc
-└── src/
-    ├── main/
-    │   ├── java/com/apishield/
-    │   │   └── ApiShieldApplication.java   # Spring Boot entry point
-    │   └── resources/
-    │       └── application.yml             # Gateway route configuration, server.port=8080
-    └── test/
-        └── java/com/apishield/
-            └── ApiShieldApplicationTests.java  # Application context load test
-
-user-service/                               # Sibling project — downstream demo service
-├── pom.xml                                 # Maven config: Spring Boot 4.1.1, Spring MVC
-└── src/
-    ├── main/
-    │   ├── java/com/apishield/userservice/
-    │   │   ├── UserServiceApplication.java # Spring Boot entry point
-    │   │   └── UserController.java         # GET /users/{id} endpoint
-    │   └── resources/
-    │       └── application.yml             # server.port=8081
-    └── test/
-        └── java/com/apishield/userservice/
-            └── UserControllerTest.java     # MockMvc test for /users/{id}
+```text
+Client Request
+      |
+      v
+JWT Authentication
+      |
+      v
+Security Detection Pipeline
+      |
+      +--> SQL Injection Detector
+      +--> XSS Detector
+      +--> Bot Automation Detector
+      +--> Frequency Abuse Detector
+      +--> Replay Attack Detector
+      |
+      v
+Contextual Risk Scoring
+      |
+      v
+Security Decision Engine
+      |
+      +--> ALLOW
+      +--> MONITOR
+      +--> CHALLENGE
+      +--> THROTTLE
+      +--> BLOCK
+      |
+      v
+Security Event Persistence
+      |
+      v
+Gateway Response / Downstream Routing
 ```
 
-`user-service` lives alongside `APIShield` (both under `~/Desktop/APIShield/`) as an independent Maven project — it is not a Maven module of APIShield, reflecting the fact that in the target architecture, gateway and backend microservices are separate deployables.
+## Contextual Risk Scoring
 
----
+APIShield uses a multi-signal risk aggregation approach to calculate the overall threat score.
 
-## 7. Running the Project
+The detector signals are combined using a Noisy-OR aggregation formula:
 
-Two services must be started in separate terminals.
+\[
+T = 1 - \prod_{i=1}^{n}(1-s_i)
+\]
 
-**Terminal 1 — start the User Service (port 8081):**
+Where:
+
+- \(T\) = aggregated threat score
+- \(s_i\) = severity score of an individual detector
+- \(n\) = number of detector signals
+
+The contextual risk engine can also incorporate contextual priors and route sensitivity multipliers.
+
+The final risk score is normalized between 0 and 1 and displayed as a percentage in the dashboard.
+
+For example, two detector signals with severity 0.90 produce an aggregated threat score of 0.99.
+
+## Security Decision Levels
+
+APIShield classifies requests according to their risk score.
+
+| Decision | Risk Score |
+|---|---:|
+| ALLOW | Below 0.25 |
+| MONITOR | 0.25 – below 0.50 |
+| CHALLENGE | 0.50 – below 0.65 |
+| THROTTLE | 0.65 – below 0.80 |
+| BLOCK | 0.80 and above |
+
+The security evaluation and decision are recorded for monitoring and analysis.
+
+**Current enforcement status:** BLOCK decisions are enforced by the gateway. MONITOR, CHALLENGE, and THROTTLE decisions are currently recorded, but their corresponding enforcement mechanisms are not yet fully implemented.
+
+## Technology Stack
+
+### Backend
+- Java 21
+- Spring Boot
+- Spring MVC
+- REST APIs
+- JWT Authentication
+
+### Frontend
+- React
+- TypeScript
+- Vite
+
+### Security and Data
+- Redis for frequency-abuse tracking
+- Persistent security event storage
+- Contextual risk scoring
+
+### Tools
+- Maven
+- Docker
+- Docker Compose
+- Git and GitHub
+
+## Running the Project
+
+### Prerequisites
+
+- Java 21
+- Docker Desktop
+- Node.js and npm
+- Git
+
+### Clone the Repository
+
 ```bash
-cd ~/Desktop/APIShield/user-service
-../APIShield/mvnw spring-boot:run
+git clone https://github.com/pranavjaggtap/APIShield.git
+cd APIShield
 ```
 
-**Terminal 2 — start APIShield (port 8080):**
-```bash
-cd ~/Desktop/APIShield/APIShield
-./mvnw spring-boot:run
-```
-
----
-
-## 8. Testing
-
-With both services running, verify the routing with:
+### Run with Docker Compose
 
 ```bash
-curl -i http://localhost:8080/api/users/1
+docker compose up -d --build
 ```
 
-A successful `HTTP/1.1 200 OK` response containing the User Service's JSON body proves that:
-- APIShield received the request on port `8080`,
-- matched it against the configured gateway route,
-- rewrote and forwarded it to the User Service on port `8081`,
-- and returned the downstream response back to the client.
+Check the running containers:
 
----
-
-## 9. Demonstrated Result
-
-```
-Client → APIShield :8080 → User Service :8081
+```bash
+docker compose ps
 ```
 
-Example response:
+View logs:
 
-```json
-{
-  "id": 1,
-  "name": "John Doe",
-  "email": "john@example.com",
-  "source": "user-service"
-}
+```bash
+docker compose logs -f
 ```
 
-The `"source": "user-service"` field is included specifically to prove that the JSON response returned to the client originated from the downstream User Service, not from APIShield itself — confirming that the gateway is genuinely proxying the request rather than serving a local/mocked response.
+To stop the services:
 
----
-
-## 10. Research Motivation
-
-Phase 1 establishes the structural foundation for the project's intended research contribution: an **intelligent security layer** embedded directly in the API gateway path, capable of analyzing, scoring, and making allow/block decisions on incoming requests *before* they are forwarded to backend microservices — rather than relying solely on perimeter firewalls or downstream service-level checks. Having a working, reactive routing layer in place is a prerequisite for building and evaluating that security layer in later phases.
-
----
-
-## 11. Planned Security Modules (FUTURE / UPCOMING — not yet implemented)
-
-The following capabilities are planned for later phases and are **not present in the current codebase**:
-
-- JWT authentication
-- API key validation
-- Request validation
-- Redis-based rate limiting
-- Replay attack detection
-- SQL injection detection
-- XSS detection
-- Bot/abuse detection
-- Request frequency analysis
-- Dynamic risk scoring
-- Decision engine (ALLOW / BLOCK)
-- PostgreSQL-backed security event storage
-- React security dashboard
-- ML-based anomaly detection
-
----
-
-## 12. Planned Final Architecture
-
-```
-                         Client
-                           |
-                           v
-                       APIShield
-                           |
-                           v
-                     Authentication
-                           |
-                           v
-                  API Key Validation
-                           |
-                           v
-                   Request Validation
-                           |
-                           v
-                     Rate Limiting  <---------------  Redis
-                           |
-                           v
-                Threat Detection Engine
-                           |
-                           v
-                  Risk Score Engine
-                           |
-                           v
-                   Decision Engine
-                     (ALLOW / BLOCK)
-                           |
-                           v
-              Spring Cloud Gateway Routing
-                           |
-             ------------------------------
-             |             |              |
-             v             v              v
-       Microservice A  Microservice B  Microservice N
-
-  Security events from every stage are persisted to PostgreSQL,
-  surfaced on a React security Dashboard, and later analyzed by
-  a future ML-based anomaly detection component.
+```bash
+docker compose down
 ```
 
----
+### Run the Frontend Separately
 
-## 13. Development Roadmap
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-- **Phase 1 — Gateway Foundation — COMPLETED**
-- **Phase 2 — Redis + PostgreSQL Infrastructure**
-- **Phase 3 — Authentication & Authorization**
-- **Phase 4 — Threat Detection Engine**
-- **Phase 5 — Risk Scoring & Decision Engine**
-- **Phase 6 — Security Logging & Analytics**
-- **Phase 7 — React Dashboard**
-- **Phase 8 — ML-based Anomaly Detection**
-- **Phase 9 — Dockerized Deployment & Reusable Distribution**
+Open the local URL displayed by Vite in your terminal.
 
----
+Refer to the repository's `.env.example` file and project configuration for required environment variables.
 
-## 14. Future Goal
+## Security Testing
 
-The long-term goal for APIShield is to become a **reusable, drop-in security gateway** that can be placed in front of any set of microservices through configuration alone — not one hard-wired to the demonstration User Service used in Phase 1. As later phases add authentication, threat detection, risk scoring, and logging, these capabilities are intended to be generic and configurable, so that APIShield can be deployed in front of different backend systems without changing its core code.
+APIShield includes quick test scenarios for:
+
+- Normal API requests
+- SQL injection attempts
+- XSS attempts
+- Replay attack patterns
+- Bot automation behavior
+- Frequency abuse
+- Multi-signal attacks
+
+The dashboard displays the recorded security evaluation, including the decision, contextual risk score, threat score, and individual detector results.
+
+## Project Team
+
+**Developed by:**
+- Pranav Jagtap
+- Riya Bhaskarwar
+- Ishika Lanjewar
+- Himanshu Punwatkar
+
+**Guided by:**
+Mrs. Vishakha Akhare
+
+## Project Objective
+
+The objective of APIShield is to provide an intelligent API security layer that evaluates incoming requests using multiple detection techniques, combines security signals into a unified risk score, and supports informed security decisions through a centralized gateway.
